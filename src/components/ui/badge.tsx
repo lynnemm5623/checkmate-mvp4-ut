@@ -12,6 +12,8 @@ const badgeVariants = cva(
         outline: "text-foreground",
         // 확인이 필요한 정보에만 쓰는 포인트 컬러
         attention: "border-attention/40 bg-attention-soft text-attention-foreground",
+        // 사용자가 직접 확인을 마친 항목에만 쓰는 성공 컬러
+        success: "border-transparent bg-success-soft text-success",
       },
     },
     defaultVariants: { variant: "default" },

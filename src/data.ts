@@ -14,6 +14,7 @@ export interface WorkRecord extends Shift {
   date: Date
   breakMin: number | null // 미등록은 null
   edited?: boolean // 사용자가 앱에서 확정하거나 고친 기록
+  modified?: boolean // 수정 화면에서 근무시간을 바꿔 저장한 기록
 }
 
 // 참가자마다 같은 화면을 보도록 앱 속 오늘을 2027년 1월 7일(목)로 고정. 12월 급여 지급 3일 전
@@ -258,9 +259,13 @@ export const recentSameDay = (records: WorkRecord[], target: WorkRecord) =>
     .sort((a, b) => b.date.getTime() - a.date.getTime())
     .slice(0, 3)
 
-// 진행자용 과업 결과. 화면에는 표시하지 않는다. null 미확정 / other 다른 시간으로 확정 / success 성공
-export function taskResult(records: WorkRecord[]): "other" | "success" | null {
-  const r = records.find((r) => r.key === "2026-12-10")
-  if (!r || isUnconfirmed(r)) return null
-  return r.start === "15:00" && r.end === "22:00" && !r.overnight ? "success" : "other"
-}
+// 확인 필요 항목이 하나도 남지 않으면 점검 완료
+export const isCheckDone = (items: CheckItem[]) => items.every((i) => i.status !== "need")
+
+// 수정한 근무 기록이 있고, 그 결과 예상 급여가 처음과 달라졌는지
+export const isEditReflected = (records: WorkRecord[]) =>
+  records.some((r) => r.modified) && calcPay(records).total !== calcPay(INITIAL_RECORDS).total
+
+// 진행자용 참고 기록. 시나리오의 근무시간과 같게 입력했는지만 구분하며 과업 성공 여부나 화면에는 영향을 주지 않는다
+export const matchesScenario = (records: WorkRecord[]) =>
+  records.some((r) => r.key === "2026-12-10" && r.start === "15:00" && r.end === "22:00" && !r.overnight)

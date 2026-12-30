@@ -18,7 +18,7 @@ export function EditScreen() {
 
   const save = () => {
     setSubmitted(true)
-    if (!invalid) saveRecord(record.key, shift)
+    if (!invalid) saveRecord(record.key, shift, "edit")
   }
 
   return (

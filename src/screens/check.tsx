@@ -1,14 +1,15 @@
-import { AlertCircle, ChevronRight } from "lucide-react"
+import { AlertCircle, CheckCircle2, ChevronRight } from "lucide-react"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
-import { AppBar, Body } from "@/components/shell"
+import { AppBar, Body, BottomBar } from "@/components/shell"
 import { CardButton } from "@/components/card-button"
 import { StatusBadge } from "@/components/status-badge"
 import { useStore } from "@/store"
-import { PERIOD_TEXT } from "@/data"
+import { PERIOD_TEXT, isEditReflected } from "@/data"
 
 export function CheckScreen() {
-  const { checklist, back, openItem } = useStore()
+  const { state, checklist, checkDone, back, openItem, finishCheck } = useStore()
   const total = checklist.length
   const need = checklist.filter((i) => i.status === "need").length
   const passed = total - need // 이상 없음 + 확인 완료
@@ -17,7 +18,7 @@ export function CheckScreen() {
     <>
       <AppBar title="급여 사전점검" onBack={back} />
       <Body className="bg-neutral-50 pt-4">
-        <h2 className="text-xl leading-snug font-bold">내 근로조건과 근무 기록을 점검해 보세요</h2>
+        <h2 className="text-xl leading-snug font-bold">{checkDone ? "급여 사전점검을 완료했어요" : "내 근로조건과 근무 기록을 점검해 보세요"}</h2>
         <p className="mt-1 text-sm text-muted-foreground tabular-nums">급여 산정 기간 {PERIOD_TEXT}</p>
 
         <Card className="mt-4 py-4">
@@ -28,11 +29,19 @@ export function CheckScreen() {
                 {passed} / {total} 완료
               </span>
             </div>
-            <Progress value={(passed / total) * 100} aria-label="점검 현황" className="mt-2" />
-            <p aria-live="polite" className={`mt-3 flex items-center gap-1 text-sm ${need ? "font-medium text-attention-foreground" : "text-muted-foreground"}`}>
-              {need > 0 && <AlertCircle className="size-4" />}
-              {need > 0 ? `확인 필요 ${need}개` : "확인이 필요한 항목이 없어요."}
+            <Progress
+              value={(passed / total) * 100}
+              aria-label="점검 현황"
+              className={checkDone ? "mt-2 bg-success/15" : "mt-2"}
+              indicatorClassName={checkDone ? "bg-success" : undefined}
+            />
+            <p aria-live="polite" className={`mt-3 flex items-center gap-1 text-sm font-medium ${checkDone ? "text-success" : "text-attention-foreground"}`}>
+              {checkDone ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
+              {checkDone ? "모든 항목을 점검했어요." : `확인 필요 ${need}개`}
             </p>
+            {checkDone && isEditReflected(state.records) && (
+              <p className="mt-1 text-sm text-muted-foreground">수정한 근무 기록을 예상 급여에 반영했어요.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -60,6 +69,14 @@ export function CheckScreen() {
           ))}
         </ul>
       </Body>
+
+      {checkDone && (
+        <BottomBar>
+          <Button size="lg" className="w-full" onClick={finishCheck}>
+            점검 마치기
+          </Button>
+        </BottomBar>
+      )}
     </>
   )
 }

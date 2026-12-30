@@ -4,7 +4,7 @@
 /* 라이트 모드 고정: dark: 변형은 .dark 클래스가 있을 때만 적용 (시스템 다크 모드 무시) */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* shadcn/ui neutral 테마 + 확인 필요 항목 전용 포인트 컬러(--attention) */
+/* shadcn/ui neutral 테마 + 확인 필요 항목 전용 포인트 컬러(--attention) + 점검 완료 피드백 전용 컬러(--success) */
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
@@ -28,6 +28,8 @@
   --attention: oklch(0.68 0.17 50);
   --attention-soft: oklch(0.97 0.03 70);
   --attention-foreground: oklch(0.47 0.13 45);
+  --success: oklch(0.5 0.13 150);
+  --success-soft: oklch(0.965 0.03 150);
 }
 
 @theme inline {
@@ -57,6 +59,8 @@
   --color-attention: var(--attention);
   --color-attention-soft: var(--attention-soft);
   --color-attention-foreground: var(--attention-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
 }
 
 @layer base {

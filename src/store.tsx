@@ -1,5 +1,5 @@
 import * as React from "react"
-import { INITIAL_RECORDS, buildChecklist, taskResult, type CheckId, type CheckItem, type Shift, type WorkRecord } from "@/data"
+import { INITIAL_RECORDS, buildChecklist, isCheckDone, matchesScenario, type CheckId, type CheckItem, type Shift, type WorkRecord } from "@/data"
 
 export type Screen = "home" | "salary" | "pay" | "check" | "item" | "edit"
 
@@ -26,15 +26,17 @@ interface Store {
   state: AppState
   screen: Screen
   checklist: CheckItem[]
+  checkDone: boolean // 모든 점검 항목이 해결됨
   back: () => void
   goHome: () => void
   openSalary: () => void // 하단 급여 탭
   openPay: () => void // 예상 급여 상세
   openCheck: () => void
+  finishCheck: () => void // 사전점검에 들어오기 직전 화면으로 복귀
   openItem: (id: CheckId) => void
   openEdit: () => void
   patchDraft: (record: WorkRecord, patch: Partial<Shift>) => void
-  saveRecord: (key: string, shift: Shift, message?: string) => void
+  saveRecord: (key: string, shift: Shift, how: "confirm" | "edit") => void
   toast: (msg: string) => void
   dismissToast: () => void
   toastData: ToastData | null
@@ -44,6 +46,7 @@ const Ctx = React.createContext<Store | null>(null)
 
 const pop = (s: AppState): AppState => (s.stack.length > 1 ? { ...s, stack: s.stack.slice(0, -1) } : s)
 const push = (screen: Screen) => (s: AppState): AppState => ({ ...s, stack: [...s.stack, screen] })
+const sameShift = (a: Shift, b: Shift) => a.start === b.start && a.end === b.end && a.overnight === b.overnight
 const toCheck = (stack: Screen[]) => stack.slice(0, stack.indexOf("check") + 1)
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -70,11 +73,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("popstate", onPop)
   }, [])
 
+  const checklist = React.useMemo(() => {
+    const rank = (i: CheckItem) => (ORDER.includes(i.id) ? ORDER.indexOf(i.id) : ORDER.length)
+    return buildChecklist(state.records).sort((a, b) => rank(a) - rank(b))
+  }, [state.records])
+  const checkDone = isCheckDone(checklist)
+
   // 진행자·분석 도구용 기록: 화면마다 주소의 # 뒤가 바뀐다.
-  // 체크리스트는 미확정이면 #check, 다른 시간으로 확정하면 #check-1, 과업에 성공하면 #check-2
-  const result = screen === "check" ? taskResult(state.records) : null
+  // 체크리스트는 확인 필요 항목이 남아 있으면 #check, 모두 해결되면(과업 성공) #check-1 또는 #check-2.
+  // 둘은 입력한 시간만 구분한다. #check-2는 시나리오의 근무시간과 같은 경우
+  const checkName = !checkDone ? "check" : matchesScenario(state.records) ? "check-2" : "check-1"
   React.useEffect(() => {
-    const name = result ? (result === "success" ? "check-2" : "check-1") : screen === "item" ? `item-${state.item}` : screen
+    const name = screen === "check" ? checkName : screen === "item" ? `item-${state.item}` : screen
     try {
       history.replaceState({ ut: true }, "", `#${name}`)
     } catch {
@@ -83,13 +93,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const w = window as unknown as { __ut?: { path: string[]; completedAt: string | null } }
     const log = (w.__ut ??= { path: [], completedAt: null })
     if (log.path[log.path.length - 1] !== name) log.path.push(name)
-    if (result === "success") log.completedAt ??= new Date().toISOString()
-  }, [screen, state.item, result])
-
-  const checklist = React.useMemo(() => {
-    const rank = (i: CheckItem) => (ORDER.includes(i.id) ? ORDER.indexOf(i.id) : ORDER.length)
-    return buildChecklist(state.records).sort((a, b) => rank(a) - rank(b))
-  }, [state.records])
+    if (checkDone) log.completedAt ??= new Date().toISOString()
+  }, [screen, state.item, checkName, checkDone])
 
   const toast = (msg: string) => {
     setToast({ msg })
@@ -101,11 +106,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     state,
     screen,
     checklist,
+    checkDone,
     back: () => setState(pop),
     goHome: () => setState((s) => ({ ...s, stack: ["home"] })),
     openSalary: () => setState((s) => ({ ...s, stack: ["home", "salary"] })),
     openPay: () => setState(push("pay")),
     openCheck: () => setState(push("check")),
+    finishCheck: () => setState((s) => ({ ...s, stack: toCheck(s.stack).slice(0, -1) })),
     openItem: (item) => setState((s) => push("item")({ ...s, item })),
     openEdit: () => setState(push("edit")),
     patchDraft: (r, patch) =>
@@ -113,17 +120,19 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         const base = s.drafts[r.key] ?? { start: r.start, end: r.end, overnight: r.overnight }
         return { ...s, drafts: { ...s.drafts, [r.key]: { ...base, ...patch } } }
       }),
-    saveRecord: (key, shift, message = "근무 기록이 수정됐어요.") => {
+    saveRecord: (key, shift, how) => {
       setState((s) => {
         const { [key]: _, ...drafts } = s.drafts
         return {
           ...s,
           drafts,
-          records: s.records.map((r) => (r.key === key ? { ...r, ...shift, edited: true } : r)),
+          records: s.records.map((r) =>
+            r.key === key ? { ...r, ...shift, edited: true, modified: r.modified || (how === "edit" && !sameShift(r, shift)) } : r
+          ),
           stack: toCheck(s.stack),
         }
       })
-      toast(message)
+      toast(how === "edit" ? "근무 기록이 수정됐어요." : "근무시간이 확정됐어요.")
     },
     toastData,
     toast,

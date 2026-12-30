@@ -108,7 +108,7 @@ function RecordDetail({ item, record }: { item: CheckItem; record: WorkRecord })
           // 두 선택지는 같은 스타일로 두어 어느 쪽도 유도하지 않는다
           <div className="grid gap-2">
             {planned && (
-              <Button size="lg" variant="outline" onClick={() => saveRecord(record.key, planned, "근무시간이 확정됐어요.")}>
+              <Button size="lg" variant="outline" onClick={() => saveRecord(record.key, planned, "confirm")}>
                 예정대로 근무했어요
               </Button>
             )}
