@@ -144,11 +144,16 @@ export function calcPay(records: WorkRecord[]) {
 
 export type CheckId = "workday" | "attendance" | "break" | "conditions" | "extra" | "allowance"
 
+// clear 이상 없음: 자동 분석에서 해당 기준의 특이사항이 없음
+// need 확인 필요: 누락·이상 기록이 있어 사용자의 확인이나 수정이 필요함
+// done 확인 완료: 사용자가 직접 확인하거나 수정해 점검을 마침
+export type CheckStatus = "clear" | "need" | "done"
+
 export interface CheckItem {
   id: CheckId
   title: string
   desc: string
-  status: "need" | "done"
+  status: CheckStatus
   rows: [string, string][] // 상세 화면에 보이는 확인 근거
   record?: WorkRecord // 수정할 수 있는 근무 기록
 }
@@ -204,8 +209,8 @@ export function buildChecklist(records: WorkRecord[]): CheckItem[] {
   items.push({
     id: "conditions",
     title: "시급 및 근로조건",
-    desc: wageOk ? "시급이 최저임금 이상이에요." : "시급이 최저임금보다 낮아요.",
-    status: wageOk ? "done" : "need",
+    desc: wageOk ? "등록된 시급이 최저임금 이상이에요." : "등록된 시급이 최저임금보다 낮아요.",
+    status: wageOk ? "clear" : "need",
     rows: [
       ["시급", won(WORKPLACE.wage)],
       ["2026년 최저임금", won(WORKPLACE.minWage)],
@@ -219,8 +224,8 @@ export function buildChecklist(records: WorkRecord[]): CheckItem[] {
     items.push({
       id: "extra",
       title: "추가·변경 근무",
-      desc: `추가로 일한 기록 ${extra.length}건이 반영됐어요.`,
-      status: "done",
+      desc: `추가 근무 기록 ${extra.length}건이 반영됐어요.`,
+      status: "clear",
       rows: extra.map((r) => [dateText(r.date), `추가 ${hoursText(extraMinutes(r))}`]),
     })
 
@@ -228,8 +233,8 @@ export function buildChecklist(records: WorkRecord[]): CheckItem[] {
     items.push({
       id: "allowance",
       title: "수당 적용 조건",
-      desc: "주휴수당을 받을 수 있는 근무 조건이에요.",
-      status: "done",
+      desc: "등록된 정보를 기준으로 수당 조건을 확인했어요.",
+      status: "clear",
       rows: [
         ["주 정기 근무시간", hoursText(WEEK_MIN)],
         ["주휴수당 기준", "주 15시간 이상"],

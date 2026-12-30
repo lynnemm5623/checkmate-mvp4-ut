@@ -14,7 +14,7 @@ const initial: AppState = { stack: ["home"], records: INITIAL_RECORDS, item: "at
 
 // 확인 필요 항목을 위에 두고, 해결된 뒤에도 순서를 바꾸지 않는다
 const ORDER = buildChecklist(INITIAL_RECORDS)
-  .sort((a, b) => Number(a.status === "done") - Number(b.status === "done"))
+  .sort((a, b) => Number(b.status === "need") - Number(a.status === "need"))
   .map((i) => i.id)
 
 export interface ToastData {
