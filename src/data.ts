@@ -266,6 +266,6 @@ export const isCheckDone = (items: CheckItem[]) => items.every((i) => i.status !
 export const isEditReflected = (records: WorkRecord[]) =>
   records.some((r) => r.modified) && calcPay(records).total !== calcPay(INITIAL_RECORDS).total
 
-// 진행자용 참고 기록. 시나리오의 근무시간과 같게 입력했는지만 구분하며 과업 성공 여부나 화면에는 영향을 주지 않는다
+// UT 성공 판정용. 시나리오의 근무시간과 같은지만 확인하며 저장, 점검 완료, 화면 표시에는 쓰지 않는다
 export const matchesScenario = (records: WorkRecord[]) =>
   records.some((r) => r.key === "2026-12-10" && r.start === "15:00" && r.end === "22:00" && !r.overnight)

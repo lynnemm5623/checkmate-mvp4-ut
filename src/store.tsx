@@ -80,9 +80,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const checkDone = isCheckDone(checklist)
 
   // 진행자·분석 도구용 기록: 화면마다 주소의 # 뒤가 바뀐다.
-  // 체크리스트는 확인 필요 항목이 남아 있으면 #check, 모두 해결되면(과업 성공) #check-1 또는 #check-2.
-  // 둘은 입력한 시간만 구분한다. #check-2는 시나리오의 근무시간과 같은 경우
-  const checkName = !checkDone ? "check" : matchesScenario(state.records) ? "check-2" : "check-1"
+  // #check 점검 미완료 / #check-1 점검 완료, UT 성공 아님 / #check-2 점검 완료, UT 성공
+  const utSuccess = checkDone && matchesScenario(state.records)
+  const checkName = !checkDone ? "check" : utSuccess ? "check-2" : "check-1"
   React.useEffect(() => {
     const name = screen === "check" ? checkName : screen === "item" ? `item-${state.item}` : screen
     try {
@@ -90,11 +90,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // 주소를 바꿀 수 없는 환경에서는 아래 기록만 사용
     }
-    const w = window as unknown as { __ut?: { path: string[]; completedAt: string | null } }
-    const log = (w.__ut ??= { path: [], completedAt: null })
+    const w = window as unknown as { __ut?: { path: string[]; checkedAt: string | null; successAt: string | null } }
+    const log = (w.__ut ??= { path: [], checkedAt: null, successAt: null })
     if (log.path[log.path.length - 1] !== name) log.path.push(name)
-    if (checkDone) log.completedAt ??= new Date().toISOString()
-  }, [screen, state.item, checkName, checkDone])
+    const now = new Date().toISOString()
+    if (checkDone) log.checkedAt ??= now // 처음 점검을 완료한 시각
+    log.successAt = utSuccess ? (log.successAt ?? now) : null // 성공 시각. 최종 상태 기준이라 다른 시간으로 바꾸면 지운다
+  }, [screen, state.item, checkName, checkDone, utSuccess])
 
   const toast = (msg: string) => {
     setToast({ msg })
