@@ -1,53 +1,97 @@
-import * as React from "react"
-import { AlertCircle } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
 import { AppBar, Body, BottomBar } from "@/components/shell"
 import { StatusBadge } from "@/components/status-badge"
 import { useStore } from "@/store"
-import { dateText, sameWeek, shiftText } from "@/data"
+import { dateText, dayOf, plannedTimes, recentSameDay, shiftText, type CheckItem, type WorkRecord } from "@/data"
 
-// 모든 점검 항목이 함께 쓰는 상세 화면. 수정할 근무 기록이 있는 항목에만 버튼이 나온다.
 export function ItemScreen() {
-  const { state, checklist, back, openEdit } = useStore()
-  const [blocked, setBlocked] = React.useState(false)
+  const { state, checklist } = useStore()
   const item = checklist.find((i) => i.id === state.item)!
-  const { record } = item
-  const need = item.status === "need"
-  const missing = record && (record.end ? "출근시간" : "퇴근시간")
+  return item.record ? <RecordDetail item={item} record={item.record} /> : <BasisDetail item={item} />
+}
 
+function Rows({ rows }: { rows: CheckItem["rows"] }) {
+  return (
+    <dl className="mt-3 space-y-2.5 text-sm">
+      {rows.map(([k, v]) => (
+        <div key={k} className="flex justify-between gap-4">
+          <dt className="shrink-0 text-muted-foreground">{k}</dt>
+          <dd className="text-right font-medium tabular-nums">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+// 확인 근거만 보여주는 읽기 전용 상세
+function BasisDetail({ item }: { item: CheckItem }) {
+  const { back } = useStore()
   return (
     <>
       <AppBar title={`${item.title} 확인`} onBack={back} />
       <Body className="space-y-4 bg-neutral-50 pt-4">
         <div>
           <StatusBadge status={item.status} />
-          <h2 className="mt-2 text-xl leading-snug font-bold">
-            {!record ? item.desc : need ? `${missing}이 기록되지 않았어요` : "근무 기록이 모두 입력됐어요"}
-          </h2>
-          {record && need && <p className="mt-1 text-sm text-muted-foreground">이날 일한 시간이 예상 급여에서 빠져 있어요.</p>}
+          <h2 className="mt-2 text-xl leading-snug font-bold">{item.desc}</h2>
+        </div>
+        <Card>
+          <CardContent>
+            <h3 className="text-base font-semibold">확인한 내용</h3>
+            <Rows rows={item.rows} />
+          </CardContent>
+        </Card>
+      </Body>
+    </>
+  )
+}
+
+// 예정 근무일정과 비교해 실제 근무시간을 확정하는 상세
+function RecordDetail({ item, record }: { item: CheckItem; record: WorkRecord }) {
+  const { state, back, openEdit, saveRecord } = useStore()
+  const need = item.status === "need"
+  const planned = plannedTimes(record.date)
+  const recent = recentSameDay(state.records, record)
+
+  return (
+    <>
+      <AppBar title="근무시간 확인" onBack={back} />
+      <Body className="space-y-4 bg-neutral-50 pt-4">
+        <div>
+          <StatusBadge status={item.status} />
+          <h2 className="mt-2 text-xl leading-snug font-bold">{need ? "실제 근무시간을 확인해 주세요" : "실제 근무시간이 확정됐어요"}</h2>
+          {need && <p className="mt-1 text-sm text-muted-foreground">예정된 시간과 실제로 일한 시간이 같았나요?</p>}
         </div>
 
         <Card>
           <CardContent>
-            <h3 className="text-base font-semibold">{record ? "근무 기록" : "확인한 내용"}</h3>
-            <dl className="mt-3 space-y-2.5 text-sm">
-              {item.rows.map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-4">
-                  <dt className="shrink-0 text-muted-foreground">{k}</dt>
-                  <dd className={`text-right font-medium tabular-nums ${v === "미등록" ? "text-attention-foreground" : ""}`}>{v}</dd>
+            <h3 className="text-base font-semibold">예정 근무일정</h3>
+            <Rows rows={item.rows} />
+            <Separator className="my-4" />
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex items-center justify-between gap-4">
+                <dt className="text-muted-foreground">근무 기록 상태</dt>
+                <dd>{need ? <Badge variant="attention">미확정</Badge> : <Badge variant="secondary">확정</Badge>}</dd>
+              </div>
+              {!need && (
+                <div className="flex justify-between gap-4">
+                  <dt className="text-muted-foreground">실제 근무시간</dt>
+                  <dd className="font-medium tabular-nums">{shiftText(record)}</dd>
                 </div>
-              ))}
+              )}
             </dl>
           </CardContent>
         </Card>
 
-        {record && (
+        {/* 참고용 기록. 누를 수 없고 근무시간 입력에 영향을 주지 않는다 */}
+        {need && recent.length > 0 && (
           <Card>
             <CardContent>
-              <h3 className="text-base font-semibold">같은 주 근무 기록</h3>
+              <h3 className="text-base font-semibold">최근 {dayOf(record.date)}요일 근무 기록</h3>
               <ul className="mt-1 divide-y">
-                {sameWeek(state.records, record).map((r) => (
+                {recent.map((r) => (
                   <li key={r.key} className="flex justify-between gap-3 py-2.5 text-sm last:pb-0">
                     <span className="text-muted-foreground">{dateText(r.date)}</span>
                     <span className="font-medium tabular-nums">{shiftText(r)}</span>
@@ -58,29 +102,29 @@ export function ItemScreen() {
           </Card>
         )}
       </Body>
-      {record && (
-        <BottomBar>
-          {blocked && need && (
-            <p role="alert" className="mb-3 flex gap-1 text-sm text-destructive">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              {missing}을 입력해야 확인할 수 있어요.
-            </p>
-          )}
-          <Button size="lg" variant={need ? "default" : "outline"} className="w-full" onClick={openEdit}>
+
+      <BottomBar>
+        {need ? (
+          // 두 선택지는 같은 스타일로 두어 어느 쪽도 유도하지 않는다
+          <div className="grid gap-2">
+            {planned && (
+              <Button size="lg" variant="outline" onClick={() => saveRecord(record.key, planned, "근무시간이 확정됐어요.")}>
+                예정대로 근무했어요
+              </Button>
+            )}
+            <Button size="lg" variant="outline" onClick={openEdit}>
+              다르게 근무했어요
+            </Button>
+            <Button variant="ghost" className="h-11 text-muted-foreground" onClick={back}>
+              나중에 확인
+            </Button>
+          </div>
+        ) : (
+          <Button size="lg" variant="outline" className="w-full" onClick={openEdit}>
             수정하기
           </Button>
-          {need && (
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Button size="lg" variant="outline" onClick={() => setBlocked(true)}>
-                문제없음 확인
-              </Button>
-              <Button size="lg" variant="outline" onClick={back}>
-                나중에 확인
-              </Button>
-            </div>
-          )}
-        </BottomBar>
-      )}
+        )}
+      </BottomBar>
     </>
   )
 }
