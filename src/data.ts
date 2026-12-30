@@ -85,13 +85,17 @@ const plannedMinutes = (d: Date) => {
 }
 export const WEEK_MIN = WEEKDAYS.reduce((n, _, i) => n + plannedMinutes(addDays(new Date(2026, 11, 7), i)), 0)
 // 실제 출근이나 퇴근 시간이 없으면 미확정 기록이다
-const isUnconfirmed = (r: WorkRecord) => !r.start || !r.end
+export const isUnconfirmed = (r: WorkRecord) => !r.start || !r.end
 const inPeriod = (r: WorkRecord) => r.date >= PERIOD.from && r.date <= PERIOD.to
 
 export function plannedTimes(d: Date): Shift | null {
   const s = REGULAR[dayOf(d)]
   return s ? { start: s[0], end: s[1], overnight: false } : null
 }
+export const sameShift = (a: Shift, b: Shift) => a.start === b.start && a.end === b.end && a.overnight === b.overnight
+// 수정 화면의 처음 값. 미확정 기록은 그날의 예정 근무시간에서 시작하며, 불러오기만 해서는 기록이 바뀌지 않는다
+export const editBase = (r: WorkRecord): Shift =>
+  (isUnconfirmed(r) && plannedTimes(r.date)) || { start: r.start, end: r.end, overnight: r.overnight }
 export function plannedShift(d: Date) {
   const s = plannedTimes(d)
   return s && `${s.start} ~ ${s.end}`

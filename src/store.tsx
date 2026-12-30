@@ -1,5 +1,5 @@
 import * as React from "react"
-import { INITIAL_RECORDS, buildChecklist, isCheckDone, matchesScenario, type CheckId, type CheckItem, type Shift, type WorkRecord } from "@/data"
+import { INITIAL_RECORDS, buildChecklist, editBase, isCheckDone, matchesScenario, sameShift, type CheckId, type CheckItem, type Shift, type WorkRecord } from "@/data"
 
 export type Screen = "home" | "salary" | "pay" | "check" | "item" | "edit"
 
@@ -46,7 +46,6 @@ const Ctx = React.createContext<Store | null>(null)
 
 const pop = (s: AppState): AppState => (s.stack.length > 1 ? { ...s, stack: s.stack.slice(0, -1) } : s)
 const push = (screen: Screen) => (s: AppState): AppState => ({ ...s, stack: [...s.stack, screen] })
-const sameShift = (a: Shift, b: Shift) => a.start === b.start && a.end === b.end && a.overnight === b.overnight
 const toCheck = (stack: Screen[]) => stack.slice(0, stack.indexOf("check") + 1)
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
@@ -119,7 +118,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     openEdit: () => setState(push("edit")),
     patchDraft: (r, patch) =>
       setState((s) => {
-        const base = s.drafts[r.key] ?? { start: r.start, end: r.end, overnight: r.overnight }
+        const base = s.drafts[r.key] ?? editBase(r)
         return { ...s, drafts: { ...s.drafts, [r.key]: { ...base, ...patch } } }
       }),
     saveRecord: (key, shift, how) => {
