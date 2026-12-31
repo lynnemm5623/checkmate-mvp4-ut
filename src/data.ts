@@ -68,7 +68,7 @@ const endMin = (s: Shift) => toMin(s.end) + (s.overnight ? 24 * 60 : 0)
 // 예정 시간과 감지된 시간의 유의미한 차이. 출퇴근 시각만 비교한다
 export function timeDiffs(planned: Shift, detected: Shift): string[] {
   const line = (diff: number, what: string) =>
-    Math.abs(diff) >= DIFF_MIN ? [`예정 시간보다 ${hoursText(Math.abs(diff))} ${diff < 0 ? "일찍" : "늦게"} ${what}했어요.`] : []
+    Math.abs(diff) >= DIFF_MIN ? [`${hoursText(Math.abs(diff))} ${diff < 0 ? "일찍" : "늦게"} ${what}`] : []
   return [...line(toMin(detected.start) - toMin(planned.start), "출근"), ...line(endMin(detected) - endMin(planned), "퇴근")]
 }
 

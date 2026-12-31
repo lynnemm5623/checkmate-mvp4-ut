@@ -1,4 +1,3 @@
-import { AlertCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { AppBar, Body, BottomBar } from "@/components/shell"
@@ -48,11 +47,21 @@ function BasisDetail({ item }: { item: CheckItem }) {
   )
 }
 
-function TimeBox({ label, shift, className }: { label: string; shift: Shift; className?: string }) {
+// base 비교 기준(예정) / attention 확인이 필요한 감지 시간 / plain 확인을 마친 뒤의 감지 시간 / final 확정한 시간
+const BOX = {
+  base: { box: "border-transparent bg-muted", label: "text-muted-foreground", time: "text-xl font-semibold text-neutral-600" },
+  attention: { box: "border-attention/40 bg-attention-soft", label: "text-attention-foreground", time: "text-xl font-bold text-attention-foreground" },
+  plain: { box: "", label: "text-muted-foreground", time: "text-xl font-semibold text-neutral-600" },
+  final: { box: "border-foreground", label: "text-muted-foreground", time: "text-xl font-bold" },
+}
+
+function TimeBox({ label, shift, tone, note }: { label: string; shift: Shift; tone: keyof typeof BOX; note?: string }) {
+  const style = BOX[tone]
   return (
-    <div className={cn("flex items-center justify-between gap-2 rounded-lg border px-3 py-3", className)}>
-      <dt className="text-xs tracking-tight text-muted-foreground">{label}</dt>
-      <dd className="shrink-0 text-base font-semibold tabular-nums">{shiftText(shift)}</dd>
+    <div className={cn("rounded-lg border px-4 py-3", style.box)}>
+      <dt className={cn("text-xs", style.label)}>{label}</dt>
+      <dd className={cn("mt-0.5 tabular-nums", style.time)}>{shiftText(shift)}</dd>
+      {note && <dd className="mt-2.5 border-t border-attention/40 pt-2.5 text-sm text-attention-foreground">{note}</dd>}
     </div>
   )
 }
@@ -75,23 +84,14 @@ function RecordDetail({ item, record }: { item: CheckItem; record: WorkRecord })
 
         <Card>
           <CardContent>
-            <p className="text-xs text-muted-foreground">근무 날짜</p>
-            <h3 className="mt-0.5 text-base font-semibold">{dateText(record.date)}</h3>
-            <dl className="mt-4 space-y-2">
-              <TimeBox label="예정 근무시간" shift={record.planned} className="border-transparent bg-muted" />
-              {record.detected && <TimeBox label="자동 감지된 출퇴근시간" shift={record.detected} />}
-              {!need && <TimeBox label="확정한 실제 근무시간" shift={record} className="border-foreground" />}
+            <h3 className="text-sm text-muted-foreground">{dateText(record.date)}</h3>
+            <dl className="mt-3 space-y-2">
+              <TimeBox label="예정 근무시간" shift={record.planned} tone="base" />
+              {record.detected && (
+                <TimeBox label="자동 감지된 출퇴근시간" shift={record.detected} tone={need ? "attention" : "plain"} note={diffs.join(" · ")} />
+              )}
+              {!need && <TimeBox label="확정한 실제 근무시간" shift={record} tone="final" />}
             </dl>
-            {diffs.length > 0 && (
-              <ul className="mt-4 space-y-1.5 text-sm font-medium text-attention-foreground">
-                {diffs.map((d) => (
-                  <li key={d} className="flex gap-1.5">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                    {d}
-                  </li>
-                ))}
-              </ul>
-            )}
           </CardContent>
         </Card>
       </Body>
