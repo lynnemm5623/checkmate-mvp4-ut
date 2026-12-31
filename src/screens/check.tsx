@@ -37,7 +37,7 @@ export function CheckScreen() {
             />
             <p aria-live="polite" className={`mt-3 flex items-center gap-1 text-sm font-medium ${checkDone ? "text-success" : "text-attention-foreground"}`}>
               {checkDone ? <CheckCircle2 className="size-4" /> : <AlertCircle className="size-4" />}
-              {checkDone ? "모든 항목을 점검했어요." : `확인 필요 ${need}개`}
+              {checkDone ? "확인이 필요한 항목을 모두 점검했어요." : `확인 필요 ${need}개`}
             </p>
             {checkDone && isEditReflected(state.records) && (
               <p className="mt-1 text-sm text-muted-foreground">수정한 근무 기록을 예상 급여에 반영했어요.</p>
@@ -60,7 +60,7 @@ export function CheckScreen() {
                       <span className="text-[15px] font-semibold">{i.title}</span>
                       <StatusBadge status={i.status} />
                     </span>
-                    <span className="mt-1 block text-sm tracking-tight text-muted-foreground tabular-nums">{i.desc}</span>
+                    <span className="mt-1 block text-sm tracking-tight text-balance text-muted-foreground tabular-nums">{i.desc}</span>
                   </span>
                   <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
                 </CardContent>

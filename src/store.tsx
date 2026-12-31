@@ -1,13 +1,20 @@
 import * as React from "react"
-import { INITIAL_RECORDS, buildChecklist, editBase, isCheckDone, matchesScenario, sameShift, type CheckId, type CheckItem, type Shift, type WorkRecord } from "@/data"
+import { INITIAL_RECORDS, buildChecklist, isCheckDone, manualBase, matchesScenario, type CheckId, type CheckItem, type Shift, type TimeChoice, type WorkRecord } from "@/data"
 
 export type Screen = "home" | "salary" | "pay" | "check" | "item" | "edit"
+
+// 저장하지 않은 선택과 직접 입력값. choice가 null이면 아직 고르지 않은 상태
+export interface Draft {
+  choice: TimeChoice | null
+  shift: Shift
+}
+export const draftOf = (s: AppState, r: WorkRecord): Draft => s.drafts[r.key] ?? { choice: r.choice ?? null, shift: manualBase(r) }
 
 interface AppState {
   stack: Screen[]
   records: WorkRecord[] // 새로고침하면 초기 상태로 돌아간다
   item: CheckId
-  drafts: Record<string, Shift> // 저장하지 않은 입력값. 화면을 나갔다 와도 유지
+  drafts: Record<string, Draft> // 화면을 나갔다 와도 유지
 }
 
 const initial: AppState = { stack: ["home"], records: INITIAL_RECORDS, item: "attendance", drafts: {} }
@@ -35,8 +42,9 @@ interface Store {
   finishCheck: () => void // 사전점검에 들어오기 직전 화면으로 복귀
   openItem: (id: CheckId) => void
   openEdit: () => void
+  pickTime: (record: WorkRecord, choice: TimeChoice) => void
   patchDraft: (record: WorkRecord, patch: Partial<Shift>) => void
-  saveRecord: (key: string, shift: Shift, how: "confirm" | "edit") => void
+  saveRecord: (key: string, shift: Shift, choice: TimeChoice) => void
   toast: (msg: string) => void
   dismissToast: () => void
   toastData: ToastData | null
@@ -116,24 +124,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     finishCheck: () => setState((s) => ({ ...s, stack: toCheck(s.stack).slice(0, -1) })),
     openItem: (item) => setState((s) => push("item")({ ...s, item })),
     openEdit: () => setState(push("edit")),
+    pickTime: (r, choice) => setState((s) => ({ ...s, drafts: { ...s.drafts, [r.key]: { ...draftOf(s, r), choice } } })),
     patchDraft: (r, patch) =>
       setState((s) => {
-        const base = s.drafts[r.key] ?? editBase(r)
-        return { ...s, drafts: { ...s.drafts, [r.key]: { ...base, ...patch } } }
+        const draft = draftOf(s, r)
+        return { ...s, drafts: { ...s.drafts, [r.key]: { ...draft, shift: { ...draft.shift, ...patch } } } }
       }),
-    saveRecord: (key, shift, how) => {
+    saveRecord: (key, shift, choice) => {
       setState((s) => {
         const { [key]: _, ...drafts } = s.drafts
         return {
           ...s,
           drafts,
-          records: s.records.map((r) =>
-            r.key === key ? { ...r, ...shift, edited: true, modified: r.modified || (how === "edit" && !sameShift(r, shift)) } : r
-          ),
+          records: s.records.map((r) => (r.key === key ? { ...r, ...shift, status: "confirmed", choice } : r)),
           stack: toCheck(s.stack),
         }
       })
-      toast(how === "edit" ? "근무 기록이 수정됐어요." : "근무시간이 확정됐어요.")
+      toast("근무 기록을 저장했어요.")
     },
     toastData,
     toast,

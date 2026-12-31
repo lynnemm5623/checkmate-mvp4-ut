@@ -9,12 +9,22 @@ export interface Shift {
   overnight: boolean // 자정을 넘겨 다음 날 끝나는 근무
 }
 
+// scheduled 근무 예정: 아직 끝나지 않은 근무
+// auto 자동 반영: 예외가 감지되지 않아 확인 없이 예상 급여에 반영
+// need 확인 필요: 예정 시간과 감지된 출퇴근시간이 달라 사용자 확인이 필요
+// confirmed 사용자 확정: 사용자가 실제 근무시간을 확인하고 저장
+export type RecordStatus = "scheduled" | "auto" | "need" | "confirmed"
+export type TimeChoice = "planned" | "detected" | "manual"
+
+// start·end는 급여에 반영되는 근무시간. 확인 필요 기록은 정해지지 않아 비어 있다
 export interface WorkRecord extends Shift {
-  key: string // "2026-12-10"
+  key: string // "2026-12-31"
   date: Date
   breakMin: number | null // 미등록은 null
-  edited?: boolean // 사용자가 앱에서 확정하거나 고친 기록
-  modified?: boolean // 수정 화면에서 근무시간을 바꿔 저장한 기록
+  status: RecordStatus
+  planned: Shift // 해당 날짜에 최종 등록된 예정 근무시간
+  detected: Shift | null // 위치 기반으로 감지된 출퇴근시간. 기능을 쓰지 않으면 null
+  choice?: TimeChoice // 사용자가 앱에서 확정할 때 고른 방법
 }
 
 // 참가자마다 같은 화면을 보도록 앱 속 오늘을 2027년 1월 7일(목)로 고정. 12월 급여 지급 3일 전
@@ -30,11 +40,13 @@ const REGULAR: Partial<Record<Day, [string, string]>> = {
 }
 export const REGULAR_DAYS = WEEKDAYS.filter((d) => REGULAR[d])
 
-// 정기 근무와 다르게 기록된 날. 12월 10일은 실제 근무시간이 확정되지 않았다.
-const ACTUAL: Record<string, [string, string]> = {
-  "2026-12-10": ["", ""],
-  "2026-12-16": ["15:00", "20:00"],
-}
+// 정기 근무표와 별개로 날짜별로 최종 등록된 예정 근무시간. 12월 16일은 사용자가 이미 확정한 추가 근무다
+const SCHEDULE: Record<string, [string, string]> = { "2026-12-16": ["15:00", "20:00"] }
+const CONFIRMED = new Set(["2026-12-16"])
+// 위치 기반 출퇴근 더미 데이터. 없는 날은 예정 시간과 같게 감지된 것으로 본다
+const DETECTED: Record<string, [string, string]> = { "2026-12-31": ["15:00", "22:00"] }
+// 출근이나 퇴근이 예정과 이만큼(분) 이상 다르면 확인을 요청한다
+const DIFF_MIN = 10
 
 export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
 export const dayOf = (d: Date): Day => WEEKDAYS[(d.getDay() + 6) % 7]
@@ -45,12 +57,37 @@ const toMin = (t: string) => {
   return h * 60 + m
 }
 
+export const hoursText = (min: number) => {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  return !m ? `${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`
+}
+const toShift = ([start, end]: [string, string]): Shift => ({ start, end, overnight: toMin(end) < toMin(start) })
+const endMin = (s: Shift) => toMin(s.end) + (s.overnight ? 24 * 60 : 0)
+
+// 예정 시간과 감지된 시간의 유의미한 차이. 출퇴근 시각만 비교한다
+export function timeDiffs(planned: Shift, detected: Shift): string[] {
+  const line = (diff: number, what: string) =>
+    Math.abs(diff) >= DIFF_MIN ? [`예정 시간보다 ${hoursText(Math.abs(diff))} ${diff < 0 ? "일찍" : "늦게"} ${what}했어요.`] : []
+  return [...line(toMin(detected.start) - toMin(planned.start), "출근"), ...line(endMin(detected) - endMin(planned), "퇴근")]
+}
+
 function buildRecords(): WorkRecord[] {
   const list: WorkRecord[] = []
   // 12월 첫 주의 주휴수당 판단을 위해 그 주 월요일(11월 30일)부터 만든다
-  for (let d = new Date(2026, 10, 30); d < TODAY; d = addDays(d, 1)) {
-    const time = ACTUAL[dateKey(d)] ?? REGULAR[dayOf(d)]
-    if (time) list.push({ key: dateKey(d), date: d, start: time[0], end: time[1], overnight: false, breakMin: WORKPLACE.breakMin })
+  for (let d = new Date(2026, 10, 30); d <= TODAY; d = addDays(d, 1)) {
+    const key = dateKey(d)
+    const time = SCHEDULE[key] ?? REGULAR[dayOf(d)]
+    if (!time) continue
+    const planned = toShift(time)
+    const base = { key, date: d, breakMin: WORKPLACE.breakMin, planned }
+    if (d >= TODAY) {
+      list.push({ ...base, ...planned, status: "scheduled", detected: null })
+      continue
+    }
+    const detected = toShift(DETECTED[key] ?? time)
+    const status = CONFIRMED.has(key) ? "confirmed" : timeDiffs(planned, detected).length ? "need" : "auto"
+    list.push({ ...base, ...(status === "need" ? { start: "", end: "", overnight: false } : planned), status, detected })
   }
   return list
 }
@@ -69,8 +106,6 @@ export function validateShift(s: Shift): string | null {
   return null
 }
 
-const endMin = (s: Shift) => toMin(s.end) + (s.overnight ? 24 * 60 : 0)
-
 // 휴게시간을 뺀 근무시간(분). 입력이 덜 됐거나 잘못됐으면 0
 export const paidMinutes = (s: Shift, breakMin: number | null) =>
   validateShift(s) ? 0 : Math.max(0, endMin(s) - toMin(s.start) - (breakMin ?? 0))
@@ -84,8 +119,8 @@ const plannedMinutes = (d: Date) => {
   return s ? toMin(s[1]) - toMin(s[0]) - WORKPLACE.breakMin : 0
 }
 export const WEEK_MIN = WEEKDAYS.reduce((n, _, i) => n + plannedMinutes(addDays(new Date(2026, 11, 7), i)), 0)
-// 실제 출근이나 퇴근 시간이 없으면 미확정 기록이다
-export const isUnconfirmed = (r: WorkRecord) => !r.start || !r.end
+// 급여에 반영되는 기록: 자동 반영 + 사용자 확정
+const isReflected = (r: WorkRecord) => r.status === "auto" || r.status === "confirmed"
 const inPeriod = (r: WorkRecord) => r.date >= PERIOD.from && r.date <= PERIOD.to
 
 export function plannedTimes(d: Date): Shift | null {
@@ -93,9 +128,9 @@ export function plannedTimes(d: Date): Shift | null {
   return s ? { start: s[0], end: s[1], overnight: false } : null
 }
 export const sameShift = (a: Shift, b: Shift) => a.start === b.start && a.end === b.end && a.overnight === b.overnight
-// 수정 화면의 처음 값. 미확정 기록은 그날의 예정 근무시간에서 시작하며, 불러오기만 해서는 기록이 바뀌지 않는다
-export const editBase = (r: WorkRecord): Shift =>
-  (isUnconfirmed(r) && plannedTimes(r.date)) || { start: r.start, end: r.end, overnight: r.overnight }
+// 직접 입력의 처음 값. 감지된 시간이 없으면 예정 시간에서 시작하며, 불러오기만 해서는 기록이 바뀌지 않는다
+export const manualBase = (r: WorkRecord): Shift =>
+  r.choice === "manual" ? { start: r.start, end: r.end, overnight: r.overnight } : (r.detected ?? r.planned)
 export function plannedShift(d: Date) {
   const s = plannedTimes(d)
   return s && `${s.start} ~ ${s.end}`
@@ -111,11 +146,6 @@ export function nextShift() {
 // ── 표시 함수 ──────────────────────────────────────────────
 
 export const won = (n: number) => n.toLocaleString("ko-KR") + "원"
-export const hoursText = (min: number) => {
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  return !m ? `${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`
-}
 export const shortDate = (d: Date) => `${d.getMonth() + 1}월 ${d.getDate()}일`
 export const dateText = (d: Date) => `${shortDate(d)} (${dayOf(d)})`
 export const fullDate = (d: Date) => `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`
@@ -130,13 +160,13 @@ const extraMinutes = (r: WorkRecord) => Math.max(0, paidMinutes(r, r.breakMin) -
 const nightMinutes = (r: WorkRecord) => Math.max(0, Math.min(endMin(r), 30 * 60) - Math.max(toMin(r.start), 22 * 60))
 
 export function calcPay(records: WorkRecord[]) {
-  // 미확정 기록은 근무시간을 알 수 없어 제외한다
-  const list = records.filter((r) => inPeriod(r) && !isUnconfirmed(r))
+  // 확인 필요 기록은 근무시간이 정해지지 않아 확정할 때까지 제외한다
+  const list = records.filter((r) => inPeriod(r) && isReflected(r))
   const minutes = list.reduce((n, r) => n + paidMinutes(r, r.breakMin), 0)
   const extra = list.reduce((n, r) => n + extraMinutes(r), 0)
   const night = list.reduce((n, r) => n + nightMinutes(r), 0)
 
-  // 주휴일(일요일)이 기간에 있고 그 주 정기 근무일에 모두 출근했으면 반영. 미확정은 결근이 아니므로 출근으로 본다
+  // 주휴일(일요일)이 기간에 있고 그 주 정기 근무일에 모두 출근했으면 반영. 확인 필요 기록은 결근이 아니므로 출근으로 본다
   const attended = new Set(records.map((r) => r.key))
   let weeks = 0
   for (let d = PERIOD.from; d <= PERIOD.to; d = addDays(d, 1)) {
@@ -185,23 +215,18 @@ export function buildChecklist(records: WorkRecord[]): CheckItem[] {
       rows: absent.map((d) => [dateText(d), "기록 없음"]),
     })
 
-  // 확정한 기록은 해결된 뒤에도 목록에 남겨 결과를 확인할 수 있게 한다
-  const time = list.find(isUnconfirmed) ?? list.find((r) => r.edited)
+  // 여기서 확정한 기록은 해결된 뒤에도 목록에 남겨 결과를 확인할 수 있게 한다
+  const time = list.find((r) => r.status === "need") ?? list.find((r) => r.choice)
   if (time) {
-    const unconfirmed = isUnconfirmed(time)
-    const planned = plannedTimes(time.date)
+    const need = time.status === "need"
     items.push({
       id: "attendance",
       title: "실제 근무 기록",
-      desc: unconfirmed
-        ? `${shortDate(time.date)} 근무시간이 확정되지 않았어요.`
+      desc: need
+        ? `${shortDate(time.date)}에 확인하지 않은 출퇴근 기록이 있어요.`
         : `${shortDate(time.date)} ${shiftText(time)}`,
-      status: unconfirmed ? "need" : "done",
-      rows: [
-        ["근무 날짜", dateText(time.date)],
-        ["예정 출근시간", planned?.start ?? "없음"],
-        ["예정 퇴근시간", planned?.end ?? "없음"],
-      ],
+      status: need ? "need" : "done",
+      rows: [],
       record: time,
     })
   }
@@ -230,12 +255,12 @@ export function buildChecklist(records: WorkRecord[]): CheckItem[] {
     ],
   })
 
-  const extra = list.filter((r) => !isUnconfirmed(r) && extraMinutes(r) > 0)
+  const extra = list.filter((r) => isReflected(r) && extraMinutes(r) > 0)
   if (extra.length)
     items.push({
       id: "extra",
       title: "추가·변경 근무",
-      desc: `추가 근무 기록 ${extra.length}건이 반영됐어요.`,
+      desc: "확정된 추가 근무 기록이 반영됐어요.",
       status: "clear",
       rows: extra.map((r) => [dateText(r.date), `추가 ${hoursText(extraMinutes(r))}`]),
     })
@@ -256,20 +281,13 @@ export function buildChecklist(records: WorkRecord[]): CheckItem[] {
   return items
 }
 
-// 같은 요일의 이전 실제 근무 기록. 최신순으로 최대 3개
-export const recentSameDay = (records: WorkRecord[], target: WorkRecord) =>
-  records
-    .filter((r) => r.date < target.date && dayOf(r.date) === dayOf(target.date) && !isUnconfirmed(r))
-    .sort((a, b) => b.date.getTime() - a.date.getTime())
-    .slice(0, 3)
-
 // 확인 필요 항목이 하나도 남지 않으면 점검 완료
 export const isCheckDone = (items: CheckItem[]) => items.every((i) => i.status !== "need")
 
-// 수정한 근무 기록이 있고, 그 결과 예상 급여가 처음과 달라졌는지
+// 예정과 다른 시간으로 확정한 기록이 있고, 그 결과 예상 급여가 처음과 달라졌는지
 export const isEditReflected = (records: WorkRecord[]) =>
-  records.some((r) => r.modified) && calcPay(records).total !== calcPay(INITIAL_RECORDS).total
+  records.some((r) => r.choice && !sameShift(r, r.planned)) && calcPay(records).total !== calcPay(INITIAL_RECORDS).total
 
-// UT 성공 판정용. 시나리오의 근무시간과 같은지만 확인하며 저장, 점검 완료, 화면 표시에는 쓰지 않는다
+// UT 성공 판정용. 12월 31일을 시나리오의 근무시간으로 사용자가 확정했는지만 확인하며 저장, 점검 완료, 화면 표시에는 쓰지 않는다
 export const matchesScenario = (records: WorkRecord[]) =>
-  records.some((r) => r.key === "2026-12-10" && r.start === "15:00" && r.end === "22:00" && !r.overnight)
+  records.some((r) => r.key === "2026-12-31" && r.status === "confirmed" && r.start === "15:00" && r.end === "22:00" && !r.overnight)
