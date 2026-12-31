@@ -98,14 +98,9 @@ function RecordDetail({ item, record }: { item: CheckItem; record: WorkRecord })
 
       <BottomBar>
         {need ? (
-          <div className="grid gap-2">
-            <Button size="lg" onClick={openEdit}>
-              근무시간 확인하기
-            </Button>
-            <Button size="lg" variant="outline" onClick={back}>
-              나중에 확인
-            </Button>
-          </div>
+          <Button size="lg" className="w-full" onClick={openEdit}>
+            근무시간 확인하기
+          </Button>
         ) : (
           <Button size="lg" variant="outline" className="w-full" onClick={openEdit}>
             수정하기
