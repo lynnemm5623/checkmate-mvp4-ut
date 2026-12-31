@@ -51,7 +51,7 @@ export function HomeScreen() {
           </CardContent>
         </Card>
 
-        <CheckCard />
+        <CheckCard showStatus />
       </Body>
       <BottomNav active="홈" />
     </>

@@ -1,10 +1,10 @@
-import { ChevronRight, ClipboardCheck, Wallet, type LucideIcon } from "lucide-react"
+import { AlertCircle, CheckCircle2, ChevronRight, ClipboardCheck, Wallet, type LucideIcon } from "lucide-react"
 import { CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { CardButton } from "@/components/card-button"
 import { useStore } from "@/store"
-import { PERIOD, calcPay, won } from "@/data"
+import { PERIOD, calcPay, checkProgress, won } from "@/data"
 
-// 홈과 급여 탭이 함께 쓰는 카드. 두 곳의 내용과 이동할 화면이 항상 같다.
+// 홈과 급여 탭이 함께 쓰는 카드. 이동할 화면은 같고, 사전점검 상태는 홈 카드에만 표시한다.
 
 function LinkHeader({ icon: Icon, title }: { icon: LucideIcon; title: string }) {
   return (
@@ -30,14 +30,36 @@ export function PayCard() {
   )
 }
 
-// 점검이 필요한 기록이 있는지는 카드에서 미리 알려주지 않는다
-export function CheckCard() {
+// 상태에 따라 보조 문구와 아이콘만 바뀐다. 확인할 날짜나 시간은 카드에서 알려주지 않는다
+function CheckStatusText() {
+  const { state, checklist } = useStore()
+  const progress = checkProgress(checklist, state.finished)
+  if (progress === "need")
+    return (
+      <p className="flex items-center gap-1 text-sm text-attention-foreground">
+        <AlertCircle className="size-4 shrink-0" />
+        확인이 필요한 항목이 {checklist.filter((i) => i.status === "need").length}개 있어요.
+      </p>
+    )
+  if (progress === "done")
+    return (
+      <p className="flex items-center gap-1 text-sm text-muted-foreground">
+        <CheckCircle2 className="size-4 shrink-0" />
+        {PERIOD.from.getMonth() + 1}월 급여 사전점검을 완료했어요.
+      </p>
+    )
+  return <CheckIntro />
+}
+
+const CheckIntro = () => <p className="text-sm text-muted-foreground">근로조건과 근무 기록을 점검해요.</p>
+
+export function CheckCard({ showStatus }: { showStatus?: boolean }) {
   const { openCheck } = useStore()
   return (
     <CardButton onClick={openCheck}>
       <LinkHeader icon={ClipboardCheck} title="급여 사전점검" />
       <CardContent>
-        <p className="text-sm text-muted-foreground">근로조건과 근무 기록을 점검해요.</p>
+        {showStatus ? <CheckStatusText /> : <CheckIntro />}
       </CardContent>
     </CardButton>
   )

@@ -14,10 +14,11 @@ interface AppState {
   stack: Screen[]
   records: WorkRecord[] // 새로고침하면 초기 상태로 돌아간다
   item: CheckId
+  finished: boolean // 점검 마치기를 누른 적이 있음
   drafts: Record<string, Draft> // 화면을 나갔다 와도 유지
 }
 
-const initial: AppState = { stack: ["home"], records: INITIAL_RECORDS, item: "attendance", drafts: {} }
+const initial: AppState = { stack: ["home"], records: INITIAL_RECORDS, item: "attendance", finished: false, drafts: {} }
 
 // 확인 필요 항목을 위에 두고, 해결된 뒤에도 순서를 바꾸지 않는다
 const ORDER = buildChecklist(INITIAL_RECORDS)
@@ -121,7 +122,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     openSalary: () => setState((s) => ({ ...s, stack: ["home", "salary"] })),
     openPay: () => setState(push("pay")),
     openCheck: () => setState(push("check")),
-    finishCheck: () => setState((s) => ({ ...s, stack: toCheck(s.stack).slice(0, -1) })),
+    finishCheck: () => setState((s) => ({ ...s, finished: true, stack: toCheck(s.stack).slice(0, -1) })),
     openItem: (item) => setState((s) => push("item")({ ...s, item })),
     openEdit: () => setState(push("edit")),
     pickTime: (r, choice) => setState((s) => ({ ...s, drafts: { ...s.drafts, [r.key]: { ...draftOf(s, r), choice } } })),

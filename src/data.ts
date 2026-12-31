@@ -284,6 +284,12 @@ export function buildChecklist(records: WorkRecord[]): CheckItem[] {
 // 확인 필요 항목이 하나도 남지 않으면 점검 완료
 export const isCheckDone = (items: CheckItem[]) => items.every((i) => i.status !== "need")
 
+// 홈 카드의 점검 상태. 확인 필요가 항상 우선이며, 해결한 항목이 있거나 점검을 마쳤으면 완료로 본다
+export function checkProgress(items: CheckItem[], finished: boolean): "need" | "done" | "idle" {
+  if (!isCheckDone(items)) return "need"
+  return finished || items.some((i) => i.status === "done") ? "done" : "idle"
+}
+
 // 예정과 다른 시간으로 확정한 기록이 있고, 그 결과 예상 급여가 처음과 달라졌는지
 export const isEditReflected = (records: WorkRecord[]) =>
   records.some((r) => r.choice && !sameShift(r, r.planned)) && calcPay(records).total !== calcPay(INITIAL_RECORDS).total
